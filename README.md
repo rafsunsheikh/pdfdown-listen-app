@@ -29,7 +29,7 @@ and download these two files from **Assets**:
 
 | File | What it is |
 |-|-|
-| `pdfdown-listen-<version>-macos-arm64.tar.gz` | The program, for a Mac with Apple silicon (M1 or later). 577 MB, 1.9 GB unpacked. |
+| `pdfdown-listen-<version>-macos-arm64.tar.gz` | The program, for a Mac with Apple silicon (M1 or later). 589 MB, 2.0 GB unpacked. |
 | `SHA256SUMS.txt` | The checksum, to check the download. |
 
 Then, in Terminal, in the folder you downloaded them to:
