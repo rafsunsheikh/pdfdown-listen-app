@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pdfdown-listen: turn a PDF into an audiobook on your Mac</title>
+<meta name="description" content="pdfdown-listen turns a PDF, such as a research paper or a book, into an audiobook with chapters and a read-along e-book, on a Mac with Apple silicon.">
+<link rel="preload" href="assets/fonts/noto-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Noto Sans";src:url("assets/fonts/noto-sans-latin.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Caveat";src:url("assets/fonts/caveat-latin.woff2") format("woff2");font-weight:400 700;font-style:normal;font-display:swap}
+:root{
+  --ink:#1c1c1e;--charcoal:#2c2c34;--slate:#555a6a;--hair:#e0e2e8;--surface:#f7f8fa;
+  --yellow:#ffd02f;--yellow-deep:#fcb900;--yellow-light:#fff4c4;--blue:#4262ff;
+  --coral-light:#ffc6c6;--rose:#ffd8f4;--teal-light:#c3faf5;--orange-light:#ffe6cd;
+  --dot:#c9ccd6;--pad:clamp(16px,4vw,48px);--max:1240px;
+  --sans:"Noto Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--hand:"Caveat","Noto Sans",cursive;
+  --lift:rgba(5,0,56,.08) 0 12px 32px -4px;
+  --note-shadow:0 1px 1px rgba(5,0,56,.06),0 14px 26px -12px rgba(5,0,56,.32);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);font:400 17px/1.55 var(--sans);overflow-x:clip;
+  background-color:#fff;background-image:radial-gradient(circle at 1.5px 1.5px,var(--dot) 1.3px,transparent 1.6px);background-size:24px 24px}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:4px}
+h1,h2,h3{font-weight:500;margin:0;text-wrap:balance}
+p{margin:0}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:6px}
+.skip{position:absolute;left:12px;top:-80px;z-index:100;background:var(--ink);color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none}
+.skip:focus{top:12px}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
+
+/* pills */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:12px 24px;border-radius:999px;font:500 16px/1.3 var(--sans);text-decoration:none;border:1.5px solid transparent;cursor:pointer;transition:background-color .18s ease,transform .18s ease}
+.btn:active{transform:translateY(1px)}
+.btn-primary{background:var(--ink);color:#fff}
+.btn-primary:hover{background:var(--charcoal)}
+.btn-secondary{background:#fff;color:var(--ink);border-color:var(--ink)}
+.btn-secondary:hover{background:var(--yellow-light)}
+.btn svg{width:18px;height:18px;flex:none}
+
+/* header */
+.head{background:#fff;border-bottom:1px solid var(--hair)}
+.head-in{display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px;min-height:68px;padding-top:8px;padding-bottom:8px}
+.brand{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:18px;text-decoration:none;min-height:44px}
+.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--yellow);font-size:15px;font-weight:600;transform:rotate(-4deg)}
+.nav{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto}
+.nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;text-decoration:none;font-weight:500;font-size:16px}
+.nav a:hover{background:var(--surface)}
+
+/* hero */
+.hero{padding:64px 0 32px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:48px;align-items:center}
+h1{font-size:clamp(44px,6.4vw,84px);line-height:1.02;letter-spacing:-.03em}
+h1 .hl{position:relative;white-space:nowrap;z-index:0}
+h1 .hl::after{content:"";position:absolute;left:-2%;right:-2%;bottom:.06em;height:.26em;background:var(--yellow);border-radius:999px;z-index:-1;transform:rotate(-1.2deg)}
+.lede{margin-top:28px;font-size:clamp(18px,1.5vw,21px);line-height:1.5;max-width:40ch}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+
+/* sticky notes */
+.note{position:relative;padding:30px 24px 24px;border-radius:6px;background:var(--yellow);box-shadow:var(--note-shadow)}
+.note::before{content:"";position:absolute;left:50%;top:-11px;width:84px;height:24px;margin-left:-42px;background:rgba(255,255,255,.62);border:1px solid rgba(28,28,30,.06);transform:rotate(-2deg)}
+.note--teal{background:var(--teal-light)}.note--rose{background:var(--rose)}.note--orange{background:var(--orange-light)}
+.note--coral{background:var(--coral-light)}.note--cream{background:var(--yellow-light)}.note--paper{background:#fff}
+.note h3{font-size:19px;line-height:1.3;margin-bottom:8px;font-weight:600}
+.note p+p{margin-top:10px}
+.hand{font:700 34px/1.05 var(--hand)}
+
+/* the player note */
+.player{transform:rotate(1.4deg)}
+.player .hand{margin-bottom:6px}
+.player audio{width:100%;margin:16px 0 14px;display:block}
+.chapters{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.chap{min-height:44px;padding:8px 16px;border-radius:999px;border:1.5px solid var(--ink);background:#fff;color:var(--ink);font:500 15px/1.2 var(--sans);cursor:pointer;transition:background-color .18s ease}
+.chap:hover{background:var(--yellow-light)}
+.chap[aria-pressed="true"]{background:var(--ink);color:#fff}
+.chap .t{font-variant-numeric:tabular-nums;opacity:.8;margin-left:6px}
+.small{font-size:15px;line-height:1.5}
+.player .small{margin-top:14px}
+
+/* sections */
+.sec{padding:112px 0 0}
+.sec-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 48px;align-items:end;margin-bottom:40px}
+h2{font-size:clamp(32px,4vw,50px);line-height:1.1;letter-spacing:-.02em}
+.sec-head p{font-size:18px;max-width:48ch}
+
+/* who */
+.who{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 28px}
+.who .note:nth-child(1){transform:rotate(-1.5deg)}
+.who .note:nth-child(2){transform:rotate(1deg)}
+.who .note:nth-child(3){transform:rotate(-.6deg)}
+
+/* pinned screenshots */
+.shots{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:40px;align-items:start}
+.card{position:relative;margin:0;padding:10px 10px 16px;border-radius:16px;background:#fff;border:1px solid var(--hair);box-shadow:var(--lift),0 2px 4px rgba(5,0,56,.05)}
+.pin{position:absolute;left:50%;top:-9px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--yellow-deep);box-shadow:0 3px 5px rgba(5,0,56,.3);z-index:2}
+.card img{width:100%;border-radius:10px;background:#1e1e1e}
+.card figcaption{font-size:16px;margin:14px 6px 0}
+.side{display:grid;gap:40px}
+.script{transform:rotate(-1deg)}
+.script pre{margin:12px 0 0;white-space:pre-wrap;word-break:break-word;font:400 14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin:0;padding:0;list-style:none;position:relative}
+.steps li{position:relative}
+.steps .note{height:100%}
+.steps li:nth-child(odd) .note{transform:rotate(-1.2deg)}
+.steps li:nth-child(even) .note{transform:rotate(1.1deg);margin-top:28px}
+.steps li:not(:last-child)::after{content:"";position:absolute;top:56px;right:-26px;width:24px;height:24px;z-index:3;
+  background:no-repeat center/24px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1c1e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12c5-2 11-2 17 0M15 7l5 5-5 5'/%3E%3C/svg%3E")}
+.steps .hand{margin-bottom:6px}
+
+/* install */
+.get{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:40px;align-items:start}
+.term{margin:0;border-radius:16px;background:var(--ink);color:#f3f3f5;padding:24px 24px 26px;box-shadow:var(--lift);overflow-x:auto}
+.term pre{margin:0;font:400 14.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+.term .c{color:#b9bdc9}
+.term figcaption{font-size:15px;color:#d6d8de;margin-top:16px}
+.term-out{margin-top:28px;background:#fff;color:var(--ink);border:1px solid var(--hair);box-shadow:var(--lift)}
+.term-out pre{font-size:13.5px;white-space:pre-wrap;word-break:break-word}
+.term-out figcaption{color:var(--charcoal)}
+.get .note{transform:rotate(1.2deg)}
+.get ul{margin:10px 0 0;padding-left:20px}
+.get li+li{margin-top:6px}
+.get code{white-space:nowrap}
+
+/* limits */
+.limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 28px}
+.limits .note:nth-child(1){transform:rotate(-.8deg)}
+.limits .note:nth-child(2){transform:rotate(.9deg)}
+.limits ul{margin:6px 0 0;padding-left:20px}
+.limits li+li{margin-top:8px}
+
+/* credits band */
+.band{margin-top:112px;background:var(--ink);color:#fff;border-radius:32px;padding:56px clamp(24px,5vw,64px);display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px 48px}
+.band h2{color:#fff}
+.band p{font-size:17px;margin-top:14px;max-width:52ch}
+.band ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.band li a{display:inline-flex;align-items:center;min-height:44px;color:#fff}
+.band .muted{color:#d6d8de}
+.foot{padding:48px 0 56px}
+.foot-in{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.foot a{display:inline-flex;align-items:center;min-height:44px}
+
+/* entrance */
+@media (prefers-reduced-motion:no-preference){
+  .rise{animation:rise .7s cubic-bezier(.2,.8,.2,1) both}
+  .rise-2{animation-delay:.08s}.rise-3{animation-delay:.16s}
+  @keyframes rise{from{opacity:0;translate:0 24px}to{opacity:1;translate:0 0}}
+}
+
+@media (max-width:1023px){
+  .hero-grid,.shots,.get,.band{grid-template-columns:minmax(0,1fr)}
+  .steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:44px}
+  .steps li:nth-child(2)::after{display:none}
+  .sec-head{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .hero{padding-top:40px}
+  .sec{padding-top:88px}
+  .who,.limits,.steps{grid-template-columns:minmax(0,1fr)}
+  .steps li::after{display:none}
+  .steps li:nth-child(even) .note{margin-top:0}
+  .nav{margin-left:0}
+  .nav a{padding:0 12px}
+  .term{padding:18px}
+  .term pre{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .band{border-radius:24px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="head">
+  <div class="wrap head-in">
+    <a class="brand" href="https://rafsunsheikh.github.io/"><span class="brand-mark" aria-hidden="true">RS</span>Rafsun Sheikh</a>
+    <nav class="nav" aria-label="Page">
+      <a href="#hear">Hear it</a>
+      <a href="#how">How it works</a>
+      <a href="#get">Get it</a>
+      <a href="https://rafsunsheikh.github.io/projects/">All projects</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <div class="wrap hero-grid">
+      <div class="rise">
+        <h1 id="title">pdfdown-listen: hear your <span class="hl">PDFs</span></h1>
+        <p class="lede">It turns a PDF, such as a research paper or a book, into an audiobook with chapters and a read-along e-book that lights up each word as it is spoken. It all runs on your Mac, and it is free to download.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/rafsunsheikh/pdfdown-listen-app/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4h2v9.2l3.3-3.3 1.4 1.4L12 17l-5.7-5.7 1.4-1.4 3.3 3.3V4Zm-6 15h14v2H5v-2Z"/></svg>
+            Download for Mac (free)
+          </a>
+          <a class="btn btn-secondary" href="#hear">Hear a real sample</a>
+        </div>
+      </div>
+
+      <div id="hear" class="note player rise rise-2" aria-labelledby="hear-h">
+        <p class="hand" id="hear-h">Hear it</p>
+        <p>A one-page test paper, <a href="assets/sample.pdf">sample.pdf</a>, read by the tool with its default voice. Nothing was edited afterwards.</p>
+        <audio id="audio" controls preload="metadata" src="assets/sample.m4a">
+          <a href="assets/sample.m4a">Download the sample audiobook (M4B, 0.7 MB)</a>
+        </audio>
+        <ul class="chapters" aria-label="Jump to a chapter">
+          <li><button class="chap" type="button" data-t="0" aria-pressed="false">Title<span class="t">0:00</span></button></li>
+          <li><button class="chap" type="button" data-t="3.885" aria-pressed="false">Abstract<span class="t">0:04</span></button></li>
+          <li><button class="chap" type="button" data-t="23.373" aria-pressed="false">Introduction<span class="t">0:23</span></button></li>
+          <li><button class="chap" type="button" data-t="46.468" aria-pressed="false">Method<span class="t">0:46</span></button></li>
+        </ul>
+        <p class="small">These are the four chapters stored in the audiobook file. The reference list was left out on purpose. Made on an M1 Max in 1.1 minutes for 1.2 minutes of audio, voice <code>bm_george</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="who-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="who-h">Who it is for</h2>
+        <p>Anyone with more time to listen than to read: on the bus, in the car, on a walk.</p>
+      </div>
+      <div class="who">
+        <div class="note note--teal">
+          <h3>Researchers and students</h3>
+          <p>A paper starts at the abstract. Citations like [12] and the reference list are not read. Figure captions are read, and each equation or table gets a short spoken note.</p>
+        </div>
+        <div class="note note--rose">
+          <h3>Readers of long PDFs</h3>
+          <p>A book gets real chapters, such as "Chapter 4: The Second Experiment". The contents, copyright page, notes and index stay in the e-book but are not read.</p>
+        </div>
+        <div class="note note--orange">
+          <h3>People who like to follow along</h3>
+          <p>The EPUB uses Media Overlays, so a reading app like Storyteller Reader highlights each word as the voice says it. The M4B plays in any audiobook app, such as BookPlayer.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="see-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="see-h">What it looks like</h2>
+        <p>It opens as an app inside the terminal. These are screenshots of it with the sample paper above, already recorded.</p>
+      </div>
+      <div class="shots">
+        <figure class="card">
+          <span class="pin" aria-hidden="true"></span>
+          <img src="assets/tui-script.png" width="1604" height="929" alt="The pdfdown-listen terminal app. On the left, the book list shows Listening to Papers on the Move, status done, 100 percent. On the right, the Script tab lists chapters Title, Abstract, Introduction and Method with a tick, and References marked nothing read.">
+          <figcaption>The Script tab: what will be read aloud, chapter by chapter. Press space to skip a part.</figcaption>
+        </figure>
+        <div class="side">
+          <figure class="card">
+            <span class="pin" aria-hidden="true"></span>
+            <img src="assets/tui-settings.png" width="1604" height="929" alt="The Settings tab of the terminal app with Voice engine set to Kokoro, Kokoro voice bm_george, speed 1, word by word highlighting switched on, and copying to iCloud Drive switched off.">
+            <figcaption>The Settings tab: voice, speed and highlighting.</figcaption>
+          </figure>
+          <div class="note note--cream script">
+            <h3>Part of the script it wrote</h3>
+<pre>## Introduction
+Introduction.
+A daily commute of forty minutes adds up
+to more than one hundred and fifty hours a year.
+...
+&gt; [not spoken: References ×3, repeated title]</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="how-h">How it works</h2>
+        <p>Four steps, all on your own Mac. Your PDF is not uploaded anywhere; the only downloads are the models, once.</p>
+      </div>
+      <ol class="steps">
+        <li><div class="note">
+          <p class="hand">Read the PDF</p>
+          <p><a href="https://github.com/rafsunsheikh/pdfdown">pdfdown</a> turns the PDF into clean Markdown, with headings, tables and equations kept apart from the text.</p>
+        </div></li>
+        <li><div class="note note--teal">
+          <p class="hand">Write a script</p>
+          <p>It finds the chapters, decides what to read and what to skip, and splits the text into sentences. You can check the script before anything is recorded.</p>
+        </div></li>
+        <li><div class="note note--rose">
+          <p class="hand">Speak each sentence</p>
+          <p>The Kokoro voice runs on Apple's MLX. Each sentence is saved, so a stopped run carries on where it left off.</p>
+        </div></li>
+        <li><div class="note note--orange">
+          <p class="hand">Make the books</p>
+          <p>The Mac's own audio tools build the M4B with chapters, and the timing of every word goes into the read-along EPUB.</p>
+        </div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="sec" id="get" aria-labelledby="get-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="get-h">How to get it</h2>
+        <p>Download the program and its <code>SHA256SUMS.txt</code> from the latest release, unpack it in Terminal and run it. Nothing else to install: Python and everything it needs are inside the folder. These exact steps were run from a fresh folder on 10 December 2026.</p>
+      </div>
+      <div class="get">
+        <div>
+          <figure class="term">
+<pre><span class="c"># where you saved both files: check the download</span>
+shasum -a 256 -c SHA256SUMS.txt
+
+<span class="c"># unpack and go in</span>
+tar -xzf pdfdown-listen-0.1.0-macos-arm64.tar.gz
+cd pdfdown-listen-0.1.0-macos-arm64
+
+<span class="c"># once: checks everything and downloads the voice</span>
+./pdfdown-listen setup
+
+<span class="c"># record one PDF, or leave out --batch for the app</span>
+./pdfdown-listen --batch ~/Downloads/paper.pdf --no-publish</pre>
+            <figcaption>Install and first run.</figcaption>
+          </figure>
+          <figure class="term term-out">
+<pre>Listening to Papers on the Move
+  4 chapters, 13 spoken sentences
+  voice: 13 sentences, 13 to record, 0 already recorded
+  audio:  sample/audio (4 chapters, 1.2 min, 13 new clips at 3.4x real time)
+  book:   sample/Listening to Papers on the Move.m4b (0.7 MB)
+  read:   sample/Listening to Papers on the Move.epub (0.7 MB, word highlighting in 13/13 sentences)
+  done in 0.4 min; memory peak 52 MB main, 867 MB voice</pre>
+            <figcaption>What the last command printed for the sample paper (folder names shortened). The books are saved in a pdfdown-listen folder in your home folder.</figcaption>
+          </figure>
+        </div>
+        <div class="note note--paper">
+          <h3>You need</h3>
+          <ul>
+            <li>A Mac with Apple silicon (M1 or later).</li>
+            <li>Disk space: the download is 577 MB and 1.9 GB once unpacked. <code>setup</code> downloads the 330 MB voice, and the first PDF downloads about 0.5 GB of models for reading PDFs.</li>
+            <li>Time for the first PDF: about 3 minutes for the sample paper, most of it those model downloads. Recording the same paper again afterwards took under half a minute.</li>
+          </ul>
+          <h3 style="margin-top:16px">If macOS blocks it</h3>
+          <p>The app is not signed by Apple yet. Unpacking with <code>tar</code> in Terminal, as above, avoids the warning. If you opened the file in Finder instead and macOS refuses to run it, run this once inside the folder:</p>
+          <p><code>xattr -dr com.apple.quarantine .</code></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="lim-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="lim-h">Limits and status</h2>
+        <p>Version 0.1.0. It works, and it has rough edges.</p>
+      </div>
+      <div class="limits">
+        <div class="note note--coral">
+          <h3>What it does not do</h3>
+          <ul>
+            <li>Macs only, and only with Apple silicon. No Windows or Linux.</li>
+            <li>English voices only.</li>
+            <li>Equations and tables are not read out; you hear a short note instead.</li>
+          </ul>
+        </div>
+        <div class="note note--cream">
+          <h3>Where it stands</h3>
+          <ul>
+            <li>Free to download and use. The code is not public.</li>
+            <li>Not signed or notarised by Apple yet, so macOS may warn you the first time (see above).</li>
+            <li>A native Mac app with windows and buttons is being built on top of the same engine.</li>
+            <li>An optional, more expressive voice (Chatterbox) exists, but it is slow: about 4 minutes of work per minute of audio.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+  <section class="band" aria-labelledby="cred-h">
+    <div>
+      <h2 id="cred-h">Credits and licence</h2>
+      <p>Made by Md Rafsun Sheikh. Free to use; see the <a href="LICENSE.md">licence</a>. The download includes open-source packages under their own licences, listed in its THIRD-PARTY-LICENSES.txt. It stands on these open projects:</p>
+      <p class="muted small" style="margin-top:18px">Fonts on this page: Noto Sans and Caveat, SIL Open Font License, served from this site.</p>
+    </div>
+    <ul>
+      <li><a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro-82M voice by hexgrad (Apache 2.0)</a></li>
+      <li><a href="https://github.com/Blaizzy/mlx-audio">mlx-audio by Prince Canuma, the MLX model code (MIT)</a></li>
+      <li><a href="https://github.com/ml-explore/mlx">MLX by Apple (MIT)</a></li>
+      <li><a href="https://github.com/hexgrad/misaki">misaki, text to sounds (Apache 2.0)</a></li>
+      <li><a href="https://github.com/Textualize/textual">Textual, the terminal app (MIT)</a></li>
+      <li><a href="https://github.com/rafsunsheikh/pdfdown">pdfdown, PDF to Markdown</a></li>
+    </ul>
+  </section>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <a class="btn btn-secondary" href="https://rafsunsheikh.github.io/projects/">Back to all projects</a>
+    <a href="https://github.com/rafsunsheikh/pdfdown-listen-app/releases/latest">All downloads</a>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var a=document.getElementById("audio"),bs=[].slice.call(document.querySelectorAll(".chap"));
+  if(!a)return;
+  function mark(){var t=a.currentTime,cur=null;bs.forEach(function(b){if(t>=+b.dataset.t-0.05)cur=b});
+    bs.forEach(function(b){b.setAttribute("aria-pressed",String(b===cur&&(t>0||!a.paused)))})}
+  bs.forEach(function(b){b.addEventListener("click",function(){a.currentTime=+b.dataset.t;a.play();mark()})});
+  a.addEventListener("timeupdate",mark);
+})();
+</script>
+</body>
+</html>
